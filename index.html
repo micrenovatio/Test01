@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบแปลงไฟล์ Excel เป็น Dashboard อัจฉริยะ</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- SheetJS (XLSX) CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Google Fonts (Prompt) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Prompt', sans-serif;
+        }
+        .drag-over {
+            border-color: #4f46e5;
+            background-color: #f5f3ff;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Header Navigation -->
+    <header class="bg-slate-900 text-white shadow-md">
+        <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col sm:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-indigo-600 p-2 rounded-lg shadow-inner">
+                    <svg class="w-6 height-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 002 2h2a2 2 0 002-2"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold tracking-wide">Excel Dynamic Dashboard</h1>
+                    <p class="text-xs text-slate-400">แปลงไฟล์ข้อมูลดิบให้เป็นกราฟสรุปผลทันที</p>
+                </div>
+            </div>
+            <div id="resetContainer" class="hidden">
+                <button onclick="resetDashboard()" class="bg-rose-600 hover:bg-rose-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2 shadow-sm">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                    ล้างข้อมูล / อัปโหลดใหม่
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 py-8">
+        
+        <!-- SECTION 1: Upload Area (Initial State) -->
+        <div id="uploadView" class="max-w-2xl mx-auto my-12 transition-all duration-300">
+            <div class="bg-white rounded-2xl shadow-xl p-8 border border-slate-100 text-center">
+                <h2 class="text-2xl font-bold text-slate-800 mb-2">เริ่มต้นสร้างแดชบอร์ดของคุณ</h2>
+                <p class="text-slate-500 mb-8">รองรับไฟล์ Excel (.xlsx, .xls) หรือไฟล์ CSV ระบบจะอ่านข้อมูลแถวแรกเป็นหัวข้อโดยอัตโนมัติ</p>
+                
+                <!-- Dropzone -->
+                <div id="dropzone" class="border-2 border-dashed border-slate-300 rounded-xl p-12 cursor-pointer hover:border-indigo-500 hover:bg-indigo-50/30 transition-all duration-200 flex flex-col items-center justify-center mb-6">
+                    <input type="file" id="fileInput" accept=".xlsx, .xls, .csv" class="hidden">
+                    <svg class="w-16 h-16 text-slate-400 mb-4 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"></path>
+                    </svg>
+                    <span class="text-lg font-medium text-slate-700">คลิกเพื่อเลือกไฟล์ หรือลากไฟล์มาวางที่นี่</span>
+                    <span class="text-xs text-slate-400 mt-2">ขนาดไฟล์ไม่เกิน 10MB เพื่อประสิทธิภาพสูงสุด</span>
+                </div>
+
+                <div class="relative flex py-4 items-center justify-center">
+                    <div class="flex-grow border-t border-slate-200"></div>
+                    <span class="flex-shrink mx-4 text-slate-400 text-sm">หรือ</span>
+                    <div class="flex-grow border-t border-slate-200"></div>
+                </div>
+
+                <button onclick="loadSampleData()" class="mt-2 text-indigo-600 hover:text-indigo-700 font-medium text-sm flex items-center justify-center gap-2 mx-auto bg-indigo-50 hover:bg-indigo-100 px-6 py-3 rounded-xl transition w-full sm:w-auto">
+                    ลองใช้ข้อมูลตัวอย่างเพื่อทดสอบระบบ
+                </button>
+            </div>
+        </div>
+
+        <!-- SECTION 2: Main Dashboard (Hidden by default) -->
+        <div id="dashboardView" class="hidden space-y-8 animate-fade-in">
+            
+            <!-- Dynamic Controls Card -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6">
+                <h3 class="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
+                    <svg class="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
+                    ตั้งค่าการจัดทำรายงาน (เลือกคอลัมน์เพื่อพล็อตกราฟ)
+                </h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                        <label for="xAxisSelect" class="block text-sm font-semibold text-slate-700 mb-2">ข้อมูลแกน X (หมวดหมู่ / ข้อความ / วันที่)</label>
+                        <select id="xAxisSelect" onchange="processAndRender()" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-slate-700 font-medium focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition outline-none">
+                            <!-- Options dynamically populated -->
+                        </select>
+                    </div>
+                    <div>
+                        <label for="yAxisSelect" class="block text-sm font-semibold text-slate-700 mb-2">ข้อมูลแกน Y (ตัวเลข / มูลค่า / จำนวนสำหรับคำนวณ)</label>
+                        <select id="yAxisSelect" onchange="processAndRender()" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-slate-700 font-medium focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition outline-none">
+                            <!-- Options dynamically populated -->
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- KPI Metric Summary Grid -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                <!-- KPI 1 -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 flex flex-col justify-between">
+                    <span class="text-sm font-medium text-slate-400 uppercase tracking-wider">จำนวนแถวทั้งหมด</span>
+                    <div class="flex items-baseline justify-between mt-2">
+                        <span id="kpiTotalRows" class="text-3xl font-bold text-slate-900">-</span>
+                        <span class="text-xs font-semibold bg-emerald-50 text-emerald-700 px-2 py-1 rounded">แถว</span>
+                    </div>
+                </div>
+                <!-- KPI 2 -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 flex flex-col justify-between">
+                    <span class="text-sm font-medium text-slate-400 uppercase tracking-wider">จำนวนกลุ่มไม่ซ้ำ (แกน X)</span>
+                    <div class="flex items-baseline justify-between mt-2">
+                        <span id="kpiUniqueX" class="text-3xl font-bold text-slate-900">-</span>
+                        <span class="text-xs font-semibold bg-indigo-50 text-indigo-700 px-2 py-1 rounded">กลุ่ม</span>
+                    </div>
+                </div>
+                <!-- KPI 3 -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 flex flex-col justify-between">
+                    <span class="text-sm font-medium text-slate-400 uppercase tracking-wider">ผลรวมทั้งหมด (แกน Y)</span>
+                    <div class="flex items-baseline justify-between mt-2">
+                        <span id="kpiSumY" class="text-3xl font-bold text-slate-900">-</span>
+                        <span class="text-xs font-semibold bg-amber-50 text-amber-700 px-2 py-1 rounded">รวม</span>
+                    </div>
+                </div>
+                <!-- KPI 4 -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 flex flex-col justify-between">
+                    <span class="text-sm font-medium text-slate-400 uppercase tracking-wider">ค่าเฉลี่ยต่อกลุ่ม (แกน Y)</span>
+                    <div class="flex items-baseline justify-between mt-2">
+                        <span id="kpiAvgY" class="text-3xl font-bold text-slate-900">-</span>
+                        <span class="text-xs font-semibold bg-sky-50 text-sky-700 px-2 py-1 rounded">เฉลี่ย</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Charts Grid -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <!-- Bar Chart -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6">
+                    <h4 class="text-md font-bold text-slate-800 mb-4 flex items-center gap-2">
+                        <span class="w-2 h-4 bg-indigo-600 rounded-sm inline-block"></span>
+                        กราฟแท่งแสดงผลรวมรายหมวดหมู่ (Bar Chart)
+                    </h4>
+                    <div class="relative h-80">
+                        <canvas id="barChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Line Chart -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6">
+                    <h4 class="text-md font-bold text-slate-800 mb-4 flex items-center gap-2">
+                        <span class="w-2 h-4 bg-sky-500 rounded-sm inline-block"></span>
+                        กราฟเส้นแสดงแนวโน้มหรือการเปรียบเทียบ (Line Chart)
+                    </h4>
+                    <div class="relative h-80">
+                        <canvas id="lineChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Pie Chart (Full width on large screens or spans 2 if desired) -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 lg:col-span-2">
+                    <h4 class="text-md font-bold text-slate-800 mb-4 flex items-center gap-2">
+                        <span class="w-2 h-4 bg-emerald-500 rounded-sm inline-block"></span>
+                        สัดส่วนเปอร์เซ็นต์ (Pie Chart / Top 10)
+                    </h4>
+                    <div class="relative mx-auto h-80 w-full max-w-xl">
+                        <canvas id="pieChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Raw Data Preview Table Section -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6">
+                <h4 class="text-md font-bold text-slate-800 mb-4 flex items-center gap-2">
+                    <svg class="w-5 h-5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                    ตารางแสดงตัวอย่างข้อมูลดิบ (แสดงสูงสุด 15 แถวแรก)
+                </h4>
+                <div class="overflow-x-auto rounded-xl border border-slate-200 shadow-inner">
+                    <table class="min-w-full divide-y divide-slate-200 text-sm text-left">
+                        <thead id="tableHeader" class="bg-slate-50 text-slate-700 font-semibold sticky top-0">
+                            <!-- Headers dynamically injected -->
+                        </thead>
+                        <tbody id="tableBody" class="divide-y divide-slate-200 bg-white text-slate-600">
+                            <!-- Rows dynamically injected -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <footer class="bg-white border-t border-slate-200 text-center py-4 text-xs text-slate-400">
+        <p>&copy; 2026 Interactive Web Dashboard Maker - ข้อมูลทั้งหมดจะประมวลผลบนเบราว์เซอร์ของคุณ ปลอดภัย 100%</p>
+    </footer>
+
+    <!-- Core Interactive Logic Script -->
+    <script>
+        let globalData = [];
+        let allColumns = [];
+        let chartInstances = {};
+
+        // Dropzone listeners
+        const dropzone = document.getElementById('dropzone');
+        const fileInput = document.getElementById('fileInput');
+
+        dropzone.addEventListener('click', () => fileInput.click());
+        dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('drag-over'); });
+        dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag-over'));
+        dropzone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropzone.classList.remove('drag-over');
+            if (e.dataTransfer.files.length) {
+                processFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length) {
+                processFile(e.target.files[0]);
+            }
+        });
+
+        // Parse File via SheetJS
+        function processFile(file) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const firstSheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[firstSheetName];
+                    
+                    // Convert to JSON objects
+                    const json = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+                    if (!json || json.length === 0) {
+                        alert('ไม่พบข้อมูลในไฟล์ Excel ที่เลือก หรือรูปแบบไม่ถูกต้อง');
+                        return;
+                    }
+                    
+                    globalData = json;
+                    analyzeAndInitDashboard();
+                } catch (error) {
+                    console.error(error);
+                    alert('เกิดข้อผิดพลาดในการอ่านไฟล์ โปรดตรวจสอบว่าเป็นไฟล์ Excel หรือ CSV ที่สมบูรณ์');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        // Mock Sample Data
+        function loadSampleData() {
+            globalData = [
+                { "สินค้า": "iPhone 15 Pro", "หมวดหมู่": "สมาร์ทโฟน", "ยอดขาย (บาท)": 890000, "จำนวน (ชิ้น)": 24, "ภูมิภาค": "กรุงเทพฯ" },
+                { "สินค้า": "iPad Air", "หมวดหมู่": "แท็บเล็ต", "ยอดขาย (บาท)": 320000, "จำนวน (ชิ้น)": 16, "ภูมิภาค": "เชียงใหม่" },
+                { "สินค้า": "MacBook Pro M3", "หมวดหมู่": "คอมพิวเตอร์", "ยอดขาย (บาท)": 1450000, "จำนวน (ชิ้น)": 20, "ภูมิภาค": "กรุงเทพฯ" },
+                { "สินค้า": "AirPods Pro", "หมวดหมู่": "อุปกรณ์เสริม", "ยอดขาย (บาท)": 95000, "จำนวน (ชิ้น)": 11, "ภูมิภาค": "ภูเก็ต" },
+                { "สินค้า": "Apple Watch S9", "หมวดหมู่": "อุปกรณ์เสริม", "ยอดขาย (บาท)": 180000, "จำนวน (ชิ้น)": 15, "ภูมิภาค": "กรุงเทพฯ" },
+                { "สินค้า": "Galaxy S24 Ultra", "หมวดหมู่": "สมาร์ทโฟน", "ยอดขาย (บาท)": 750000, "จำนวน (ชิ้น)": 18, "ภูมิภาค": "ขอนแก่น" },
+                { "สินค้า": "Asus ROG Laptop", "หมวดหมู่": "คอมพิวเตอร์", "ยอดขาย (บาท)": 580000, "จำนวน (ชิ้น)": 10, "ภูมิภาค": "เชียงใหม่" },
+                { "สินค้า": "iPhone 15", "หมวดหมู่": "สมาร์ทโฟน", "ยอดขาย (บาท)": 410000, "จำนวน (ชิ้น)": 15, "ภูมิภาค": "ภูเก็ต" },
+                { "สินค้า": "iPad Pro", "หมวดหมู่": "แท็บเล็ต", "ยอดขาย (บาท)": 520000, "จำนวน (ชิ้น)": 12, "ภูมิภาค": "กรุงเทพฯ" }
+            ];
+            analyzeAndInitDashboard();
+        }
+
+        // Auto detect columns and prepare layouts
+        function analyzeAndInitDashboard() {
+            allColumns = Object.keys(globalData[0]);
+            
+            // Separate probable numeric and text columns
+            let numericCols = [];
+            let textCols = [];
+
+            allColumns.forEach(col => {
+                let sampleVal = globalData.find(row => row[col] !== "" && row[col] !== undefined)?.[col];
+                // Check if string convertible to number
+                if (sampleVal !== undefined && !isNaN(Number(sampleVal)) && typeof sampleVal !== 'boolean') {
+                    numericCols.push(col);
+                } else {
+                    textCols.push(col);
+                }
+            });
+
+            // Fallback strategy if auto-detect yields empty collections
+            if (textCols.length === 0) textCols = [allColumns[0]];
+            if (numericCols.length === 0) numericCols = allColumns.length > 1 ? [allColumns[1]] : [allColumns[0]];
+
+            // Populate Dropdowns
+            const xSelect = document.getElementById('xAxisSelect');
+            const ySelect = document.getElementById('yAxisSelect');
+            
+            xSelect.innerHTML = '';
+            ySelect.innerHTML = '';
+
+            allColumns.forEach(col => {
+                const optX = document.createElement('option');
+                optX.value = col;
+                optX.textContent = col;
+                if (textCols.includes(col) && xSelect.children.length === 0) optX.selected = true;
+                xSelect.appendChild(optX);
+
+                const optY = document.createElement('option');
+                optY.value = col;
+                optY.textContent = col;
+                if (numericCols.includes(col) && ySelect.children.length === 0) optY.selected = true;
+                ySelect.appendChild(optY);
+            });
+
+            // Toggle view visibility
+            document.getElementById('uploadView').classList.add('hidden');
+            document.getElementById('dashboardView').classList.remove('hidden');
+            document.getElementById('resetContainer').classList.remove('hidden');
+
+            // Render components
+            renderTablePreview();
+            processAndRender();
+        }
+
+        // Populate HTML Raw Data Table
+        function renderTablePreview() {
+            const headerTr = document.getElementById('tableHeader');
+            const bodyTbody = document.getElementById('tableBody');
+            
+            headerTr.innerHTML = '';
+            bodyTbody.innerHTML = '';
+
+            // Set Headers
+            allColumns.forEach(col => {
+                const th = document.createElement('th');
+                th.className = "px-6 py-3 border-b border-slate-200 bg-slate-100 font-semibold text-slate-700 tracking-wider";
+                th.textContent = col;
+                headerTr.appendChild(th);
+            });
+
+            // Set Rows (Max 15 rows for preview layout safety)
+            const previewRows = globalData.slice(0, 15);
+            previewRows.forEach(row => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-50 transition-colors";
+                allColumns.forEach(col => {
+                    const td = document.createElement('td');
+                    td.className = "px-6 py-3 text-slate-600 whitespace-nowrap";
+                    let val = row[col];
+                    td.textContent = (typeof val === 'number') ? val.toLocaleString() : val;
+                    tr.appendChild(td);
+                });
+                bodyTbody.appendChild(tr);
+            });
+        }
+
+        // Group data and draw charts
+        function processAndRender() {
+            const xKey = document.getElementById('xAxisSelect').value;
+            const yKey = document.getElementById('yAxisSelect').value;
+
+            // Aggregation map
+            const groupedData = {};
+            let totalSum = 0;
+            let totalRowsWithValues = 0;
+
+            globalData.forEach(row => {
+                let xVal = row[xKey] === undefined || row[xKey] === "" ? "(ไม่มีข้อมูล)" : String(row[xKey]);
+                let yVal = Number(row[yKey]);
+                if (isNaN(yVal)) yVal = 0; // fallback numerical mapping
+
+                if (!groupedData[xVal]) {
+                    groupedData[xVal] = 0;
+                }
+                groupedData[xVal] += yVal;
+                totalSum += yVal;
+                totalRowsWithValues++;
+            });
+
+            const labels = Object.keys(groupedData);
+            const values = Object.values(groupedData);
+            const uniqueGroupCount = labels.length;
+            const averageValue = uniqueGroupCount > 0 ? (totalSum / uniqueGroupCount) : 0;
+
+            // Update KPI cards UI text elements
+            document.getElementById('kpiTotalRows').textContent = globalData.length.toLocaleString();
+            document.getElementById('kpiUniqueX').textContent = uniqueGroupCount.toLocaleString();
+            document.getElementById('kpiSumY').textContent = totalSum.toLocaleString(undefined, {maximumFractionDigits: 2});
+            document.getElementById('kpiAvgY').textContent = averageValue.toLocaleString(undefined, {maximumFractionDigits: 2});
+
+            // Render Chart.js Graph Canvas
+            renderCharts(labels, values, yKey);
+        }
+
+        // Initialize or Update Charts
+        function renderCharts(labels, values, yAxisLabel) {
+            const colorPalette = [
+                '#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', 
+                '#8b5cf6', '#ec4899', '#6366f1', '#14b8a6', '#f43f5e'
+            ];
+
+            // 1. Bar Chart Setup
+            if (chartInstances.bar) chartInstances.bar.destroy();
+            const ctxBar = document.getElementById('barChart').getContext('2d');
+            chartInstances.bar = new Chart(ctxBar, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: yAxisLabel,
+                        data: values,
+                        backgroundColor: colorPalette.slice(0, labels.length % 10 || 10),
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true } }
+                }
+            });
+
+            // 2. Line Chart Setup
+            if (chartInstances.line) chartInstances.line.destroy();
+            const ctxLine = document.getElementById('lineChart').getContext('2d');
+            chartInstances.line = new Chart(ctxLine, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: yAxisLabel,
+                        data: values,
+                        borderColor: '#0ea5e9',
+                        backgroundColor: 'rgba(14, 165, 233, 0.1)',
+                        fill: true,
+                        tension: 0.2,
+                        pointBackgroundColor: '#0284c7'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true } }
+                }
+            });
+
+            // 3. Pie Chart Setup
+            if (chartInstances.pie) chartInstances.pie.destroy();
+            const ctxPie = document.getElementById('pieChart').getContext('2d');
+            chartInstances.pie = new Chart(ctxPie, {
+                type: 'doughnut',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: values,
+                        backgroundColor: colorPalette
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'right',
+                            labels: { boxWidth: 12, font: { family: 'Prompt' } }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Reset state
+        function resetDashboard() {
+            globalData = [];
+            allColumns = [];
+            fileInput.value = '';
+            document.getElementById('uploadView').classList.remove('hidden');
+            document.getElementById('dashboardView').classList.add('hidden');
+            document.getElementById('resetContainer').classList.add('hidden');
+        }
+    </script>
+</body>
+</html>
